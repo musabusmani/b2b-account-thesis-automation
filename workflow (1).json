@@ -1,0 +1,218 @@
+{
+  "name": "B2B Account Thesis & Buying-Group Automation",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d19458b8-d8cf-4041-84f2-3196e21c53f7",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -576,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://r.jina.ai/https://{{ $json.website }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1
+            }
+          }
+        }
+      },
+      "id": "e9ac9a83-0139-415b-b435-024731523c91",
+      "name": "2. Grab Live Company Signals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -128,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const acct = $('HTTP Request').item.json;\nconst rawWeb = ($json.data || $json.body || '').toString().replace(/\\s+/g, ' ').trim().slice(0, 6000);\n\nconst promptText = `You are a B2B GTM & Enterprise Account Strategy analyst evaluating financial institutions (banks, insurers, lenders, and fintechs) for automated risk, credit underwriting, KYB/KYC onboarding, fraud, and AML decisioning workflows.\n\nCORE VALUE BENCHMARKS (apply where relevant without naming any specific vendor):\n- Reducing AML/fraud false-positive review queues by 50–75% through dynamic rule & model orchestration.\n- Increasing straight-through underwriting and claims processing by 25–35% via real-time data integrations.\n- Cutting credit/risk policy iteration cycles from weeks of engineering sprints to hours using no-code decision flows and champion/challenger A/B testing while maintaining full regulatory auditability (BaFin, EBA, FCA, DORA).\n\nTARGET ACCOUNT:\n- Company: ${acct.company}\n- Website: ${acct.website}\n- Region: ${acct.region || 'DACH'}\n\nLIVE WEBSITE & SIGNAL CONTEXT:\n${rawWeb}\n\nReturn ONLY raw valid JSON (no markdown fences) with these exact keys:\n{\n  \"initiative_score\": 86,\n  \"why_you_why_now\": \"Concise 3-sentence summary covering Why You (scale, product complexity, regulatory footprint) and Why Now (active hiring, expansion, compliance pressure, or unit-economics triggers).\",\n  \"solution_thesis\": \"2-3 sentences tying their operational bottleneck to no-code decision orchestration, champion/challenger testing, and measurable risk/underwriting efficiency gains.\",\n  \"buying_group\": \"• Business: [Title] - [Pain & Hook]\\\\n• Risk/AML: [Title] - [Pain & Hook]\\\\n• Tech/Data: [Title] - [Pain & Hook]\\\\n• Procurement: [Title] - [Pain & Hook]\",\n  \"pod_plan\": \"1. Door Open (AS + AE): ...\\\\n2. Technical Validation (Solutions Engineer): ...\\\\n3. Executive & Compliance Alignment: ...\",\n  \"outreach_pack\": \"LINKEDIN DM: ...\\\\n\\\\nCOLD EMAIL (RISK/CREDIT): Subject: ... | Body: ...\"\n}`;\n\nreturn {\n  json: {\n    company: acct.company,\n    website: acct.website,\n    region: acct.region,\n    geminiPayload: {\n      contents: [\n        {\n          parts: [{ text: promptText }]\n        }\n      ]\n    }\n  }\n};"
+      },
+      "id": "51625b3d-2f26-4af9-923b-24cb3f66d100",
+      "name": "3. Prepare Strategist Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "YOUR_GEMINI_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.geminiPayload) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "id": "8495bece-969a-4d83-8dc6-22611cee7bc4",
+      "name": "4. Gemini Account Strategist",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        304,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const meta = $('3. Prepare Strategist Prompt').item.json;\nconst raw = $json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\nconst cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();\n\nlet parsed = {};\ntry {\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  parsed = {\n    initiative_score: 0,\n    why_you_why_now: cleaned,\n    solution_thesis: '',\n    buying_group: '',\n    pod_plan: '',\n    outreach_pack: ''\n  };\n}\n\nreturn {\n  json: {\n    company: meta.company,\n    initiative_score: parsed.initiative_score || 0,\n    why_you_why_now: parsed.why_you_why_now || '',\n    solution_thesis: parsed.solution_thesis || '',\n    buying_group: parsed.buying_group || '',\n    pod_plan: parsed.pod_plan || '',\n    outreach_pack: parsed.outreach_pack || ''\n  }\n};"
+      },
+      "id": "96946199-bddc-4d26-8f63-f1875fa2fc54",
+      "name": "5. Format Account Dossier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "YOUR_APPS_SCRIPT_WEB_APP_URL",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -352,
+        0
+      ],
+      "id": "a837aad8-8ff6-4046-b792-33f6744aca11",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_APPS_SCRIPT_WEB_APP_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        752,
+        0
+      ],
+      "id": "e810c05b-e916-4c23-9afe-a08eadb30d70",
+      "name": "HTTP Request1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Grab Live Company Signals": {
+      "main": [
+        [
+          {
+            "node": "3. Prepare Strategist Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Prepare Strategist Prompt": {
+      "main": [
+        [
+          {
+            "node": "4. Gemini Account Strategist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Gemini Account Strategist": {
+      "main": [
+        [
+          {
+            "node": "5. Format Account Dossier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Format Account Dossier": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "2. Grab Live Company Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "f55a321d-85b3-4452-9ccc-d25725795029",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5cc25ac1a822d255e1cff24e1972f225a3fc8fafcd59fd95d39a6b5acaded366"
+  },
+  "nodeGroups": [],
+  "id": "Sryfio6TNaA6v9PH",
+  "tags": []
+}
